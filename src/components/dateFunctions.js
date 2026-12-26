@@ -6,14 +6,19 @@ export function toDateString(date) {
   return `${year}-${month}-${day}`;
 }
 
-export const TODAY = toDateString(new Date());
+// Live bindings: importers see new values after refreshDates()
+export let TODAY;
+export let ALL_365_DAYS; // oldest first, ending today
 
-// 365 days from one year ago to today, oldest first
-export const ALL_365_DAYS = Array.from({ length: 365 }, (_, index) => {
-  const date = new Date();
-  date.setDate(date.getDate() - (364 - index));
-  return toDateString(date);
-});
+export function refreshDates() {
+  TODAY = toDateString(new Date());
+  ALL_365_DAYS = Array.from({ length: 365 }, (_, index) => {
+    const date = new Date();
+    date.setDate(date.getDate() - (364 - index));
+    return toDateString(date);
+  });
+}
+refreshDates();
 
 export function formatFrequency(frequency) {
   if (frequency === "daily") return "Daily";

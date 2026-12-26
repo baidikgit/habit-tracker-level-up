@@ -1,15 +1,9 @@
 import { useState } from "react";
-import {
-  toDateString,
-  TODAY,
-  ALL_365_DAYS,
-  formatFrequency,
-} from "./dateFunctions";
-
+import { TODAY, formatFrequency } from "./dateFunctions";
 import {
   isHabitDueOn,
-  getLogForDate,
   isCompletedOn,
+  getLogForDate,
   calculateMomentum,
   calculateConsistency,
   countLogsInMonth,
@@ -17,21 +11,11 @@ import {
   isBreakHabitDueToday,
   getDaysSinceStreakStart,
 } from "./statFunctions";
-
-import {
-  HABIT_COLOR_PALETTE,
-  hexToRgbString,
-  getHabitColor,
-  fulfillmentToOpacity,
-} from "./colourFunctions";
-
-import { Calendar365 } from "./Calender";
-
+import { getHabitColor } from "./colourFunctions";
+import { Calendar365 } from "./Calendar";
 import { StatBar } from "./StatBar";
-
 import { LogPanel } from "./LoggingPanel";
-
-import { EditHabitModal } from "./EditHabit.jsx";
+import { HabitForm } from "./HabitForm";
 
 export function HabitRow({
   habit,
@@ -66,8 +50,8 @@ export function HabitRow({
         new Date().getMonth(),
       ) >= habit.frequency.times);
 
-  function handleConfirmLog(effort, fulfillment) {
-    onLog(habit.id, dateToLog, effort, fulfillment);
+  function handleConfirmLog(fulfillment) {
+    onLog(habit.id, dateToLog, fulfillment);
     setIsLogging(false);
   }
 
@@ -75,13 +59,15 @@ export function HabitRow({
   const streak = getDaysSinceStreakStart(habit);
   const consistency = calculateConsistency(habit);
 
-  if (habit.type === "negative" && !isBreakHabitDueToday(habit)) return null;
+  const relapsedToday = getLogForDate(habit, TODAY)?.status === "broken";
+  const needsCheckIn =
+    habit.type === "negative" && isBreakHabitDueToday(habit);
   return (
     <div className="px-1 py-1">
       <div className="border-b border-theme-dark-grey shadow-[inset_1px_0px_1px_1px_#050505,inset_-1px_-1px_1px_1px_#1a1a1a]">
         {/* main habit row*/}
 
-        <div className="relative flex flex-wrap items-center px-4 sm: px-2 py-4 sm: py-2 gap-3 pr-12 sm:gap-4">
+        <div className="relative flex flex-wrap items-center px-4 sm:px-2 py-4 sm:py-2 gap-3 pr-12 sm:gap-4">
           <div
             className="w-[3px] h-[38px] rounded-[2px] shrink-0"
             style={{ backgroundColor: color }}
@@ -97,7 +83,7 @@ export function HabitRow({
             </div>
             <div className="text-[11px] text-[#888888] font-iceberg tracking-wider">
               {habit.type === "negative"
-                ? `Break`
+                ? `Break${needsCheckIn ? " · Check-in today" : ""}`
                 : `${formatFrequency(habit.frequency)} · Build`}
             </div>
           </div>
@@ -106,10 +92,11 @@ export function HabitRow({
           <div className="ml-auto shrink-0">
             {habit.type === "negative" ? (
               <button
+                disabled={relapsedToday}
                 onClick={() => onBreakLog(habit.id)}
                 className="px-5 py-2 bg-[#1a1a1a] border border-red-900 text-red-500 rounded text-xs tracking-widest hover:bg-red-900/20 transition-all"
               >
-                RELAPSED
+                {relapsedToday ? "STREAK RESET" : "RELAPSED"}
               </button>
             ) : loggedToday || quotaComplete ? (
               <span
@@ -154,7 +141,7 @@ export function HabitRow({
             ✎
           </button>
           {isEditing && (
-            <EditHabitModal
+            <HabitForm
               habit={habit}
               onSave={(updatedData) => {
                 onEdit(habit.id, updatedData);
@@ -185,19 +172,6 @@ export function HabitRow({
               </button>
             </div>
           )}
-          {/* expand the menu */}
-          <div
-            onClick={() => setIsExpanded((prev) => !prev)}
-            className={`
-                    text-[#333] 
-                    text-[12px] 
-                    cursor-pointer 
-                    select-none 
-                    transition-transform 
-                    duration-200 
-                    ${isExpanded ? "rotate-180" : "rotate-0"}
-                  `}
-          ></div>
         </div>
 
         {/* logging panel */}

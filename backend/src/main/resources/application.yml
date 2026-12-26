@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/levelup
+    username: levelup
+    password: levelup
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # Flyway owns the schema
+levelup:
+  clerk-issuer: ${CLERK_ISSUER}
+  frontend-origin: http://localhost:5173

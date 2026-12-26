@@ -2,7 +2,6 @@ import {
   toDateString,
   TODAY,
   ALL_365_DAYS,
-  formatFrequency,
 } from "./dateFunctions";
 
 //habits logic (VERY IMPORTNT LOGIC DONT TOUCH)
@@ -42,7 +41,14 @@ export function getLogForDate(habit, dateStr) {
 }
 
 export function isCompletedOn(habit, dateStr) {
-  return getLogForDate(habit, dateStr)?.completed === true;
+  const log = getLogForDate(habit, dateStr);
+
+  // Break habits: a finished day with no relapse counts as clean
+  if (habit.type === "negative") {
+    const isFinishedDay = dateStr >= habit.createdAt && dateStr < TODAY;
+    return isFinishedDay && log?.status !== "broken";
+  }
+  return log?.completed === true;
 }
 
 function getWeekStart(dateStr) {
@@ -204,7 +210,6 @@ export function calculateConsistency(habit) {
     let totalMonthCount = 0;
 
     const createdDate = new Date(habit.createdAt + "T12:00:00");
-    const currentMonthKey = `${new Date().getFullYear()}-${new Date().getMonth()}`;
 
     for (const key of uniqueMonths) {
       const [year, month] = key.split("-").map(Number);
