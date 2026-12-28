@@ -1,158 +1,48 @@
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect } from "react";
 import {
   SignedIn,
   SignedOut,
   SignInButton,
   UserButton,
-  useSession,
-  useUser,
+  useAuth,
 } from "@clerk/clerk-react";
-import { createClerkSupabaseClient } from "./supabaseClient";
-import {
-  toDateString,
-  TODAY,
-  ALL_365_DAYS,
-  formatFrequency,
-} from "./components/dateFunctions";
+import { useHabits, getStorageKey } from "./useHabits";
+import { TODAY, toDateString, refreshDates } from "./components/dateFunctions";
+import { HabitRow } from "./components/HabitRow";
+import { HabitForm } from "./components/HabitForm";
 
-import { HabitRow } from "./components/HabitRow.jsx";
+// Re-renders the app when the date changes (PWA left open overnight)
+function useDateRollover() {
+  const [, setToday] = useState(TODAY);
 
-import { AddHabitModal } from "./components/AddHabit.jsx";
+  useEffect(() => {
+    function checkDate() {
+      if (toDateString(new Date()) === TODAY) return;
+      refreshDates();
+      setToday(TODAY);
+    }
+    const timer = setInterval(checkDate, 60_000);
+    document.addEventListener("visibilitychange", checkDate);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", checkDate);
+    };
+  }, []);
+}
 
 export default function App() {
-  const { session } = useSession();
-  const { user } = useUser();
-  const supabase = useMemo(() => {
-    if (!session) return null;
-    return createClerkSupabaseClient(session);
-  }, [session]);
+  const { isLoaded, userId } = useAuth();
+  const storageKey = getStorageKey(isLoaded, userId);
 
-  const [habits, setHabits] = useState(() => {
-    const saved = localStorage.getItem("levelup_habits");
-    return saved ? JSON.parse(saved) : [];
-  });
-  const [loading, setLoading] = useState(true);
-  const migratedRef = useRef(false);
+  // `key` gives each account its own fresh state
+  return <HabitBoard key={storageKey} storageKey={storageKey} />;
+}
 
-  useEffect(() => {
-    if (!user || !supabase) return;
-
-    async function loadAndMigrate() {
-      setLoading(true);
-
-      const localSaved = localStorage.getItem("levelup_habits");
-      const localHabits = localSaved ? JSON.parse(localSaved) : [];
-
-      if (localHabits.length > 0 && !migratedRef.current) {
-        migratedRef.current = true;
-        for (const habit of localHabits) {
-          await supabase.from("habits").upsert({ ...habit, user_id: user.id });
-        }
-        localStorage.removeItem("levelup_habits");
-      }
-
-      const { data } = await supabase
-        .from("habits")
-        .select("*")
-        .eq("user_id", user.id);
-
-      const processed = (data ?? []).map((habit) => {
-        if (habit.type !== "negative") return habit;
-        const streakStart = habit.currentStreakStart || habit.createdAt;
-        const newLogs = [...habit.logs];
-
-        for (const day of ALL_365_DAYS) {
-          if (day >= TODAY) continue;
-          if (day < streakStart) continue;
-          if (habit.logs.find((l) => l.date === day)) continue;
-
-          newLogs.push({
-            date: day,
-            completed: true,
-            status: "clean",
-            fulfillment: 3,
-          });
-        }
-
-        return { ...habit, logs: newLogs };
-      });
-
-      setHabits(processed);
-      setLoading(false);
-      localStorage.setItem("levelup_habits", JSON.stringify(processed));
-    }
-
-    loadAndMigrate();
-  }, [user, supabase]);
-
-  useEffect(() => {
-    if (user) return;
-    localStorage.setItem("levelup_habits", JSON.stringify(habits));
-  }, [habits, user]);
-
-  useEffect(() => {
-    if (!user || !supabase || loading) return;
-    habits.forEach(async (habit) => {
-      await supabase.from("habits").upsert({ ...habit, user_id: user.id });
-    });
-  }, [habits, user, supabase]);
-
+function HabitBoard({ storageKey }) {
+  useDateRollover();
+  const { habits, addHabit, editHabit, deleteHabit, logHabit, logRelapse } =
+    useHabits(storageKey);
   const [showAddModal, setShowAddModal] = useState(false);
-
-  function handleAddHabit(habitData) {
-    const newHabit = {
-      id: Date.now().toString(),
-      name: habitData.name,
-      frequency: habitData.frequency,
-      type: habitData.type,
-      createdAt: TODAY,
-      currentStreakStart: TODAY,
-      logs: [],
-    };
-    setHabits((prev) => [...prev, newHabit]);
-  }
-
-  function handleEditHabit(habitId, updatedData) {
-    setHabits((prev) =>
-      prev.map((habit) =>
-        habit.id === habitId ? { ...habit, ...updatedData } : habit,
-      ),
-    );
-  }
-
-  async function handleDeleteHabit(habitId) {
-    setHabits((prev) => prev.filter((habit) => habit.id !== habitId)); // update UI immediately
-    if (!supabase) return; // no backend yet — skip persistence
-    const { error } = await supabase.from("habits").delete().eq("id", habitId);
-    if (error) console.error("Delete failed:", error);
-  }
-
-  function handleLog(habitId, date, effort, fulfillment) {
-    setHabits((prev) =>
-      prev.map((habit) => {
-        if (habit.id !== habitId) return habit;
-
-        // Remove any existing log for this date, then add the new one
-        const otherLogs = habit.logs.filter((log) => log.date !== date);
-        const newLog = { date, completed: true, effort, fulfillment };
-
-        return { ...habit, logs: [...otherLogs, newLog] };
-      }),
-    );
-  }
-
-  function handleBreakHabitLog(habitId) {
-    setHabits((prev) =>
-      prev.map((habit) => {
-        if (habit.id !== habitId) return habit;
-        return {
-          ...habit,
-          currentStreakStart: TODAY,
-          logs: [...habit.logs, { date: TODAY, status: "broken" }],
-        };
-      }),
-    );
-  }
 
   return (
     <>
@@ -272,10 +162,10 @@ export default function App() {
                 key={habit.id}
                 habit={habit}
                 habitIndex={index}
-                onLog={handleLog}
-                onDelete={handleDeleteHabit}
-                onEdit={handleEditHabit}
-                onBreakLog={handleBreakHabitLog}
+                onLog={logHabit}
+                onDelete={deleteHabit}
+                onEdit={editHabit}
+                onBreakLog={logRelapse}
               />
             ))
           )}
@@ -283,8 +173,8 @@ export default function App() {
       </div>
 
       {showAddModal && (
-        <AddHabitModal
-          onSave={handleAddHabit}
+        <HabitForm
+          onSave={addHabit}
           onClose={() => setShowAddModal(false)}
         />
       )}

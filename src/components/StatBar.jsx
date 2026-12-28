@@ -1,26 +1,3 @@
-import { useState } from "react";
-import {
-  toDateString,
-  TODAY,
-  ALL_365_DAYS,
-  formatFrequency,
-} from "./dateFunctions";
-
-import {
-  isHabitDueOn,
-  getLogForDate,
-  isCompletedOn,
-  calculateMomentum,
-  calculateConsistency,
-} from "./statFunctions";
-
-import {
-  HABIT_COLOR_PALETTE,
-  hexToRgbString,
-  getHabitColor,
-  fulfillmentToOpacity,
-} from "./colourFunctions";
-
 export function StatBar({ label, value, maxValue, displayValue, color }) {
   const fillPercent = Math.min((value / maxValue) * 100, 100);
 
